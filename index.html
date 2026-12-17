@@ -293,6 +293,26 @@
   .motivo-registrado { background: var(--card); border: 2px solid var(--line); border-left: 8px solid var(--of); border-radius: 12px; padding: 12px 16px; font-size: 17px; color: var(--mut); }
   .motivo-registrado b { color: var(--ink); font-weight: 700; }
   .big.rapido-btn { background: #0369a1; color: #fff; box-shadow: none; margin-top: 4px; }
+
+  /* ===== Carros de oficina: concluir, chave e avarias ===== */
+  .of-barra { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
+  .of-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .of-botoes button { border: 2px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: 10px 14px; font: inherit; font-size: 15px; font-weight: 700; min-height: 44px; cursor: pointer; touch-action: manipulation; }
+  .of-botoes button:active { transform: scale(0.96); }
+  .of-botoes button.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .carro-linha .marca.ok { background: #dcfce7; color: #166534; }
+  .carro-linha .marca.em { background: #fef3c7; color: #92400e; }
+  .carro-linha .marca.chave { background: #e0e7ff; color: #3730a3; text-transform: none; letter-spacing: 0; font-size: 13px; }
+  .carro-linha .marca.av { background: #fee2e2; color: #991b1b; }
+  .dlg.rolavel { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
+  .dlg textarea { width: 100%; min-height: 90px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-size: 17px; resize: vertical; }
+  .fotos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .fotos-grid .vazio { grid-column: 1 / -1; color: var(--mut); font-size: 15px; }
+  .foto-item { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--soft); }
+  .foto-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .foto-item button { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 16px; cursor: pointer; }
+  .chave-lista .big { min-height: 56px; font-size: 19px; }
+  .chave-lista .big.sel { box-shadow: inset 0 0 0 3px var(--brand); }
 </style>
 </head>
 <body>
@@ -1219,6 +1239,206 @@
     if (auto && !auto.disabled) auto.onclick = () => { if (toqueLivre()) voltarAoAutomatico(); };
   }
 
+  // =========================================================
+  // CARROS DE OFICINA — concluir, onde ficou a chave e avarias (fotos + observação)
+  // Os dados vão no próprio registro do carro (lavagens/DIA/ID): concluidoTs, chave, avObs, nFotos.
+  // As fotos ficam em "oficinafotos/ID" (separadas, para não pesar o resto do sistema).
+  // =========================================================
+  const LOCAIS_CHAVE = ["Consultor Saulo", "Consultora Creudi", "Consultor Lucas", "Consultora Elizangela", "Quadro de garantia"];
+
+  function barraOficina(r) {
+    const marcas = [];
+    marcas.push(r.concluidoTs ? `<span class="marca ok">✔ Concluído ${hora(r.concluidoTs)}</span>` : `<span class="marca em">Em andamento</span>`);
+    if (r.chave) marcas.push(`<span class="marca chave">🔑 ${esc(r.chave)}</span>`);
+    if (r.avObs || r.nFotos) marcas.push(`<span class="marca av">⚠ Avarias${r.nFotos ? " · " + r.nFotos + (r.nFotos === 1 ? " foto" : " fotos") : ""}</span>`);
+    return `
+      <div class="of-barra">
+        ${marcas.join("")}
+        <span class="of-botoes">
+          ${r.concluidoTs ? `<button type="button" data-reabrir="${r.id}">↺ Reabrir</button>` : `<button type="button" class="ok" data-concluir="${r.id}">✔ Concluído</button>`}
+          <button type="button" data-ofchave="${r.id}">🔑 Chave</button>
+          <button type="button" data-avarias="${r.id}">📷 Avarias</button>
+        </span>
+      </div>`;
+  }
+
+  async function atualizarCarro(id, campos) {
+    await api("PATCH", "lavagens/" + dia + "/" + id, campos);
+    const r = lista.find((x) => x.id === id);
+    if (r) Object.keys(campos).forEach((k) => { if (campos[k] === null) delete r[k]; else r[k] = campos[k]; });
+    gravarCache();
+    if (etapa === "historico") redesenharListaHistorico($("#v"));
+  }
+
+  // Janela para escolher onde a chave foi deixada
+  function escolherChave(atual, opc) {
+    return new Promise((resolve) => {
+      const outroAtual = atual && !LOCAIS_CHAVE.includes(atual) ? atual : "";
+      const fundo = document.createElement("div");
+      fundo.className = "modal-fundo dlg-fundo";
+      fundo.innerHTML = `
+        <div class="modal-det dlg rolavel" role="dialog" aria-modal="true">
+          <h3>${esc(opc.titulo)}</h3>
+          <p>${esc(opc.texto)}</p>
+          <div class="stack chave-lista">
+            ${LOCAIS_CHAVE.map((l) => `<button type="button" class="big so${atual === l ? " sel" : ""}" data-l="${esc(l)}">${esc(l)}</button>`).join("")}
+            <button type="button" class="big so${outroAtual ? " sel" : ""}" id="chOutro">Outro…</button>
+          </div>
+          <div id="chOutroBox" style="display:${outroAtual ? "block" : "none"}; margin-top:12px;">
+            <input id="chTexto" class="obs" type="text" placeholder="Onde deixou a chave?" value="${esc(outroAtual)}" autocomplete="off">
+            <button type="button" class="big op" id="chOk" style="margin-top:10px; width:100%;">Confirmar</button>
+          </div>
+          <div class="stack" style="margin-top:12px;">
+            ${opc.pular ? '<button type="button" class="big so" id="chPular">Concluir sem informar a chave</button>' : ""}
+            <button type="button" class="big so" id="chCancelar">Cancelar</button>
+          </div>
+        </div>`;
+      const abriu = Date.now();
+      const fim = (v) => { if (Date.now() - abriu < 350) return; fundo.remove(); resolve(v); };
+      fundo.onclick = (e) => { if (e.target === fundo) fim(null); };
+      fundo.querySelectorAll("[data-l]").forEach((b) => { b.onclick = () => fim(b.dataset.l); });
+      fundo.querySelector("#chOutro").onclick = () => {
+        fundo.querySelector("#chOutroBox").style.display = "block";
+        fundo.querySelector("#chTexto").focus();
+      };
+      fundo.querySelector("#chOk").onclick = () => {
+        const t = fundo.querySelector("#chTexto").value.trim();
+        if (!t) { toast("Digite onde deixou a chave"); return; }
+        fim(t);
+      };
+      const pular = fundo.querySelector("#chPular");
+      if (pular) pular.onclick = () => fim("");
+      fundo.querySelector("#chCancelar").onclick = () => fim(null);
+      document.body.appendChild(fundo);
+    });
+  }
+
+  async function concluirOficina(id) {
+    const r = lista.find((x) => x.id === id);
+    if (!r || ocupado) return;
+    const chave = await escolherChave(r.chave || "", { titulo: "Concluir " + r.placa, texto: "Onde você deixou a chave?", pular: true });
+    if (chave === null) return;
+    ocupado = true;
+    try {
+      await atualizarCarro(id, { concluidoTs: Date.now(), chave: chave || null });
+      toast("Concluído · " + r.placa);
+    } catch (e) { await avisar(e.message, "Não foi possível concluir"); }
+    ocupado = false;
+  }
+
+  async function reabrirOficina(id) {
+    const r = lista.find((x) => x.id === id);
+    if (!r || ocupado) return;
+    if (!(await perguntar(r.placa + " voltará para \"em preparação\".", { titulo: "Reabrir este carro?", ok: "Reabrir" }))) return;
+    ocupado = true;
+    try { await atualizarCarro(id, { concluidoTs: null }); toast("Reaberto · " + r.placa); }
+    catch (e) { await avisar(e.message, "Não foi possível reabrir"); }
+    ocupado = false;
+  }
+
+  async function editarChave(id) {
+    const r = lista.find((x) => x.id === id);
+    if (!r || ocupado) return;
+    const chave = await escolherChave(r.chave || "", { titulo: "Chave · " + r.placa, texto: "Onde você deixou a chave?" });
+    if (chave === null) return;
+    ocupado = true;
+    try { await atualizarCarro(id, { chave: chave || null }); toast("Chave: " + chave); }
+    catch (e) { await avisar(e.message, "Não foi possível salvar"); }
+    ocupado = false;
+  }
+
+  // Foto reduzida (até 900 px, JPEG) para caber no banco sem pesar
+  function comprimirImagem(arquivo, max, qualidade) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(arquivo);
+      img.onload = () => {
+        const f = Math.min(1, (max || 900) / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * f); c.height = Math.round(img.height * f);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", qualidade || 0.62));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Não consegui abrir a foto.")); };
+      img.src = url;
+    });
+  }
+
+  // Janela de avarias: observação + fotos
+  async function abrirAvarias(id) {
+    const r = lista.find((x) => x.id === id);
+    if (!r) return;
+    let fotos = {};
+    const fundo = document.createElement("div");
+    fundo.className = "modal-fundo dlg-fundo";
+    fundo.innerHTML = `
+      <div class="modal-det dlg rolavel" role="dialog" aria-modal="true">
+        <h3>Avarias · ${esc(r.placa)}</h3>
+        <p>${esc(r.carro || "")}</p>
+        <textarea id="avObs" placeholder="Observações das avarias (riscos, amassados, peças soltas…)">${esc(r.avObs || "")}</textarea>
+        <div class="fotos-grid" id="avFotos"><div class="vazio">Carregando fotos…</div></div>
+        <input id="avArq" type="file" accept="image/*" multiple style="display:none">
+        <button type="button" class="big so" id="avAdd" style="width:100%;">📷 Adicionar fotos</button>
+        <div class="msg err" id="avErro" style="display:none; margin-top:12px;"></div>
+        <div class="stack" style="margin-top:12px;">
+          <button type="button" class="big op" id="avSalvar">Salvar observação</button>
+          <button type="button" class="big so" id="avFechar">Fechar</button>
+        </div>
+      </div>`;
+    document.body.appendChild(fundo);
+    const $f = (q) => fundo.querySelector(q);
+    const abriu = Date.now();
+    const erroFoto = (e) => {
+      const caixa = $f("#avErro");
+      caixa.textContent = /recusou/i.test(e.message) ? 'O banco recusou as fotos. Libere o caminho "oficinafotos" nas regras do Firebase.' : e.message;
+      caixa.style.display = "block";
+    };
+    const desenhar = () => {
+      const ids = Object.keys(fotos);
+      $f("#avFotos").innerHTML = ids.length
+        ? ids.map((fid) => `<div class="foto-item"><img src="${fotos[fid].src}" alt="Foto da avaria"><button type="button" data-del="${fid}" aria-label="Apagar foto">✕</button></div>`).join("")
+        : '<div class="vazio">Nenhuma foto ainda.</div>';
+      $f("#avAdd").disabled = ids.length >= 8;
+      fundo.querySelectorAll("[data-del]").forEach((b) => {
+        b.onclick = async () => {
+          if (!(await perguntar("A foto será apagada.", { titulo: "Apagar esta foto?", ok: "Apagar", perigo: true }))) return;
+          try { await api("DELETE", "oficinafotos/" + id + "/" + b.dataset.del); delete fotos[b.dataset.del]; desenhar(); await salvarContagem(); }
+          catch (e) { erroFoto(e); }
+        };
+      });
+    };
+    const salvarContagem = async () => { try { await atualizarCarro(id, { nFotos: Object.keys(fotos).length || null }); } catch (e) { erroFoto(e); } };
+
+    try { fotos = (await api("GET", "oficinafotos/" + id)) || {}; } catch (e) { fotos = {}; erroFoto(e); }
+    desenhar();
+
+    $f("#avAdd").onclick = () => $f("#avArq").click();
+    $f("#avArq").onchange = async () => {
+      const arquivos = [...$f("#avArq").files];
+      $f("#avArq").value = "";
+      for (const arq of arquivos) {
+        if (Object.keys(fotos).length >= 8) { toast("Máximo de 8 fotos"); break; }
+        try {
+          const src = await comprimirImagem(arq);
+          const fid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          await api("PUT", "oficinafotos/" + id + "/" + fid, { src: src, ts: Date.now() });
+          fotos[fid] = { src: src };
+          desenhar();
+        } catch (e) { erroFoto(e); break; }
+      }
+      await salvarContagem();
+    };
+    $f("#avSalvar").onclick = async () => {
+      try {
+        await atualizarCarro(id, { avObs: $f("#avObs").value.trim() || null, nFotos: Object.keys(fotos).length || null });
+        toast("Avarias salvas");
+        fundo.remove();
+      } catch (e) { erroFoto(e); }
+    };
+    $f("#avFechar").onclick = () => { if (Date.now() - abriu > 350) fundo.remove(); };
+  }
+
   function render() {
     if (etapa === "formulario") renderFormulario();
     else if (etapa === "ida") renderIda();
@@ -1567,6 +1787,7 @@
                 ${marcas.length ? `<span class="marcas">${marcas.join("")}</span>` : ""}
                 <span class="tipo" style="background:${CORES_TIPO[r.tipo] || "#666"}">${TIPOS[r.tipo] || r.tipo}</span>
                 <span class="acoes"><button class="ed" data-editar="${r.id}">Alterar</button><button class="del" data-excluir-carro="${r.id}">Excluir</button></span>
+                ${r.tipo === "of" ? barraOficina(r) : ""}
               </div>`;
           }).join("") : `<div class="row" style="color:var(--mut)">Nenhum carro hoje</div>`;
       return `<div class="bloco-pessoa" style="--cor:${corDe(nome)}"><h3>${esc(nome)}<small>${meus.length} carro${meus.length === 1 ? "" : "s"}</small></h3>${linhas}</div>`;
@@ -1592,6 +1813,10 @@
       };
     });
     v.querySelectorAll("[data-excluir-carro]").forEach((b) => { b.onclick = () => excluirCarro(b.dataset.excluirCarro); });
+    v.querySelectorAll("[data-concluir]").forEach((b) => { b.onclick = () => { if (toqueLivre()) concluirOficina(b.dataset.concluir); }; });
+    v.querySelectorAll("[data-reabrir]").forEach((b) => { b.onclick = () => { if (toqueLivre()) reabrirOficina(b.dataset.reabrir); }; });
+    v.querySelectorAll("[data-ofchave]").forEach((b) => { b.onclick = () => { if (toqueLivre()) editarChave(b.dataset.ofchave); }; });
+    v.querySelectorAll("[data-avarias]").forEach((b) => { b.onclick = () => { if (toqueLivre()) abrirAvarias(b.dataset.avarias); }; });
   }
 
   function religarChipsFiltro(v) {
@@ -1644,7 +1869,270 @@
     carregar();
   });
 </script>
+<!-- ============================================================
+     BLOCO "CARRO DE OFICINA" (v3)
+     Cole DEPOIS do bloco da Dell IA e ANTES de </body>.
+     - Ao salvar carro de oficina: só pergunta a foto do carro no box (opcional). Não pergunta a chave.
+     - A contagem do Pós-vendas começa no instante em que você toca em Salvar.
+     - Botão "Carros de oficina" na tela inicial.
+     - Ao marcar Concluído: aí sim pergunta onde está a chave (obrigatório) + foto da chave (opcional).
+     ============================================================ -->
+<style>
+  .big.of-btn { background: #b3382c; color: #fff; box-shadow: none; margin-top: 4px; }
+</style>
+<script>
+(function () {
+  try {
+    window.__ofDados = null;
+    var passar = false;
 
+    // Botão de foto reutilizável nas janelas
+    function fotoCampo(fundo, btn, arq, img, definir, obter) {
+      var q = function (s) { return fundo.querySelector(s); };
+      function mostrar() {
+        var f = obter();
+        q(img).innerHTML = f ? '<div class="foto-av"><img src="' + f + '" alt="Foto"><button type="button" aria-label="Remover foto">×</button></div>' : "";
+        var x = q(img).querySelector("button");
+        if (x) x.onclick = function () { definir(""); mostrar(); };
+      }
+      q(btn).onclick = function () { q(arq).click(); };
+      q(arq).onchange = async function () {
+        var a = q(arq).files[0];
+        q(arq).value = "";
+        if (!a) return;
+        try { definir(await comprimirImagem(a, 900, 0.62)); mostrar(); }
+        catch (e) { toast("Não consegui ler a foto"); }
+      };
+    }
+
+    // ---------- Fotos enviadas junto com o carro novo ----------
+    async function enviarFotosOficina(id, d, diaCarro) {
+      if (!d.fotoBox) return;
+      try {
+        var fid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        await api("PUT", "oficinafotos/" + id + "/" + fid, { src: d.fotoBox, tipo: "box", ts: Date.now() });
+        await api("PATCH", "lavagens/" + diaCarro + "/" + id, { nBox: 1 });
+      } catch (e) {
+        await avisar("O carro foi salvo, mas a foto do box não foi enviada: " + e.message);
+      }
+    }
+
+    // ---------- Banco: início da contagem = toque em Salvar; separa fotos da chave/box das avarias ----------
+    var apiOriginal = api;
+    api = async function (metodo, caminho, corpo, consulta) {
+      if (metodo === "POST" && /^lavagens\//.test(caminho) && corpo && corpo.tipo === "of" && window.__ofDados) {
+        var d = window.__ofDados;
+        window.__ofDados = null;
+        corpo = Object.assign({}, corpo, { ts: d.t0 || corpo.ts });
+        var res = await apiOriginal(metodo, caminho, corpo, consulta);
+        if (res && res.name) await enviarFotosOficina(res.name, d, caminho.split("/")[1]);
+        return res;
+      }
+      var r = await apiOriginal(metodo, caminho, corpo, consulta);
+      if (metodo === "GET" && /^oficinafotos\/[^\/]+$/.test(caminho) && r && typeof r === "object") {
+        var so = {};
+        Object.keys(r).forEach(function (k) { if (r[k] && !r[k].tipo) so[k] = r[k]; });
+        return so;
+      }
+      return r;
+    };
+
+    // ---------- Janela ao SALVAR: só a foto do carro no box (opcional) ----------
+    function dialogoSalvar(t0) {
+      return new Promise(function (resolve) {
+        var fBox = "";
+        var fundo = document.createElement("div");
+        fundo.className = "modal-fundo dlg-fundo";
+        fundo.innerHTML =
+          '<div class="modal-det dlg rolavel" role="dialog" aria-modal="true">' +
+            '<h3>Carro de oficina</h3>' +
+            '<p>A chave você informa quando marcar como concluído.</p>' +
+            '<label class="rotulo" style="margin-top:0">Foto do carro no box (opcional)</label>' +
+            '<input id="ofArqBox" type="file" accept="image/*" capture="environment" style="display:none">' +
+            '<button type="button" class="btn-avaria" id="ofBtnBox">📷 Tirar foto do carro no box</button>' +
+            '<div class="avaria-galeria" id="ofImgBox"></div>' +
+            '<div class="stack" style="margin-top:16px;">' +
+              '<button type="button" class="big op" id="ofOk">Salvar carro</button>' +
+              '<button type="button" class="big so" id="ofNao">Cancelar</button>' +
+            '</div>' +
+          '</div>';
+        var abriu = Date.now();
+        var fim = function (v) { if (Date.now() - abriu < 350) return; fundo.remove(); resolve(v); };
+        fotoCampo(fundo, "#ofBtnBox", "#ofArqBox", "#ofImgBox", function (v) { fBox = v; }, function () { return fBox; });
+        fundo.querySelector("#ofNao").onclick = function () { fim(null); };
+        fundo.querySelector("#ofOk").onclick = function () { fim({ fotoBox: fBox, t0: t0 }); };
+        document.body.appendChild(fundo);
+      });
+    }
+
+    // Ao tocar em Salvar num carro de Oficina novo, abre a janela antes de salvar
+    document.addEventListener("click", async function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("#salvar") : null;
+      if (!b) return;
+      if (passar) { passar = false; return; }
+      if (etapa !== "formulario" || edit || tipo !== "of") return;
+      var carro = (document.getElementById("carro") || {}).value || "";
+      var placa = (document.getElementById("placa") || {}).value || "";
+      if (!carro.trim() || placa.trim().length < 4) return;   // deixa o site avisar o que falta
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      var t0 = Date.now();                                     // a contagem começa agora
+      var d = await dialogoSalvar(t0);
+      if (d === null) return;
+      window.__ofDados = d;
+      passar = true;
+      b.click();
+    }, true);
+
+    // ---------- Janela ao CONCLUIR: chave obrigatória + foto da chave opcional ----------
+    function dialogoConcluir(r) {
+      return new Promise(function (resolve) {
+        var chave = r.chave || "", fChave = "";
+        var outroAtual = chave && LOCAIS_CHAVE.indexOf(chave) < 0 ? chave : "";
+        var modoOutro = !!outroAtual;
+        var fundo = document.createElement("div");
+        fundo.className = "modal-fundo dlg-fundo";
+        fundo.innerHTML =
+          '<div class="modal-det dlg rolavel" role="dialog" aria-modal="true">' +
+            '<h3>Concluir ' + esc(r.placa) + '</h3>' +
+            '<p>Com quem ou onde ficou a chave?</p>' +
+            '<div class="stack chave-lista">' +
+              LOCAIS_CHAVE.map(function (l) { return '<button type="button" class="big so' + (chave === l ? " sel" : "") + '" data-l="' + esc(l) + '">' + esc(l) + '</button>'; }).join("") +
+              '<button type="button" class="big so' + (modoOutro ? " sel" : "") + '" id="ofOutro">Outro…</button>' +
+            '</div>' +
+            '<input id="ofTexto" class="obs" type="text" placeholder="Com quem ou onde deixou a chave?" value="' + esc(outroAtual) + '" style="display:' + (modoOutro ? "block" : "none") + '; margin-top:10px;" autocomplete="off">' +
+            '<label class="rotulo">Foto da chave (opcional)</label>' +
+            '<input id="ofArqChave" type="file" accept="image/*" capture="environment" style="display:none">' +
+            '<button type="button" class="btn-avaria" id="ofBtnChave">📷 Tirar foto da chave</button>' +
+            '<div class="avaria-galeria" id="ofImgChave"></div>' +
+            '<div class="stack" style="margin-top:16px;">' +
+              '<button type="button" class="big op" id="ofOk" style="background:#16a34a">✔ Concluir</button>' +
+              '<button type="button" class="big so" id="ofNao">Cancelar</button>' +
+            '</div>' +
+          '</div>';
+        var abriu = Date.now();
+        var q = function (s) { return fundo.querySelector(s); };
+        var fim = function (v) { if (Date.now() - abriu < 350) return; fundo.remove(); resolve(v); };
+        var botoes = fundo.querySelectorAll("[data-l]");
+        botoes.forEach(function (b) {
+          b.onclick = function () {
+            chave = b.dataset.l; modoOutro = false;
+            q("#ofTexto").style.display = "none";
+            botoes.forEach(function (x) { x.classList.toggle("sel", x === b); });
+            q("#ofOutro").classList.remove("sel");
+          };
+        });
+        q("#ofOutro").onclick = function () {
+          modoOutro = true; chave = "";
+          botoes.forEach(function (x) { x.classList.remove("sel"); });
+          q("#ofOutro").classList.add("sel");
+          q("#ofTexto").style.display = "block";
+          q("#ofTexto").focus();
+        };
+        fotoCampo(fundo, "#ofBtnChave", "#ofArqChave", "#ofImgChave", function (v) { fChave = v; }, function () { return fChave; });
+        q("#ofNao").onclick = function () { fim(null); };
+        q("#ofOk").onclick = function () {
+          var final = modoOutro ? q("#ofTexto").value.trim() : chave;
+          if (!final) { toast("Escolha com quem ficou a chave"); return; }
+          fim({ chave: final, foto: fChave });
+        };
+        document.body.appendChild(fundo);
+      });
+    }
+
+    concluirOficina = async function (id) {
+      var r = lista.find(function (x) { return x.id === id; });
+      if (!r || ocupado) return;
+      var d = await dialogoConcluir(r);
+      if (!d) return;
+      ocupado = true;
+      try {
+        await atualizarCarro(id, { concluidoTs: Date.now(), chave: d.chave });
+        if (d.foto) {
+          var fid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          await api("PUT", "oficinafotos/" + id + "/" + fid, { src: d.foto, tipo: "chave", ts: Date.now() });
+          await atualizarCarro(id, { nChave: 1 });
+        }
+        toast("Concluído · " + r.placa);
+      } catch (e) { await avisar(e.message, "Não foi possível concluir"); }
+      ocupado = false;
+    };
+
+    // Depois de qualquer alteração no carro, redesenha a tela de oficina se ela estiver aberta
+    var atualizarOriginal = atualizarCarro;
+    atualizarCarro = async function (id, campos) {
+      await atualizarOriginal(id, campos);
+      if (etapa === "oficina") renderOficina();
+    };
+
+    // ---------- TELA "CARROS DE OFICINA" (só os de hoje) ----------
+    function linhaOficina(r) {
+      var info = [r.carro, r.cor].filter(Boolean).join(" · ") || "—";
+      var marcas = [];
+      if (r.nBox) marcas.push('<span class="marca fora">📷 Foto do box</span>');
+      if (r.nChave) marcas.push('<span class="marca fora">📷 Foto da chave</span>');
+      if (r.observacao) marcas.push('<span class="marca obs">' + esc(r.observacao) + '</span>');
+      return '<div class="carro-linha">' +
+        '<span class="placa">' + esc(r.placa) + '</span>' +
+        '<span class="info"><b>' + esc(info) + '</b><small>' + hora(r.ts) + ' · <span style="color:' + corDe(r.nome) + '; font-weight:700;">' + esc(r.nome) + '</span></small></span>' +
+        (marcas.length ? '<span class="marcas">' + marcas.join("") + '</span>' : "") +
+        '<span class="acoes"><button class="ed" data-editar="' + r.id + '">Alterar</button><button class="del" data-excluir-carro="' + r.id + '">Excluir</button></span>' +
+        barraOficina(r) +
+      '</div>';
+    }
+
+    function renderOficina() {
+      var v = $("#v");
+      var todos = lista.filter(function (r) { return r.tipo === "of"; });
+      var em = todos.filter(function (r) { return !r.concluidoTs; }).reverse();
+      var ok = todos.filter(function (r) { return r.concluidoTs; }).reverse();
+      var bloco = function (titulo, cor, itens, vazio) {
+        return '<div class="bloco-pessoa" style="--cor:' + cor + '"><h3>' + titulo + '<small>' + itens.length + ' carro' + (itens.length === 1 ? "" : "s") + '</small></h3>' +
+          (itens.length ? itens.map(linhaOficina).join("") : '<div class="row" style="color:var(--mut)">' + vazio + '</div>') + '</div>';
+      };
+      v.innerHTML =
+        '<button class="back" id="voltar">‹ Voltar</button>' +
+        '<div class="topo-tela"><h1>Carros de oficina</h1>' +
+        '<p class="data-destaque">' + textoDataDestaque() + '<small>' + em.length + ' em andamento · ' + ok.length + ' concluído' + (ok.length === 1 ? "" : "s") + ' hoje</small></p></div>' +
+        avisoErro(erro) +
+        bloco("Em andamento", "#b3382c", em, "Nenhum carro de oficina em andamento") +
+        bloco("Concluídos hoje", "#16a34a", ok, "Nenhum carro concluído ainda");
+      $("#voltar").onclick = function () { if (!toqueLivre()) return; etapa = "inicio"; carregar(); };
+      religarAcoesHistorico(v);
+    }
+
+    var renderOriginal = render;
+    render = function () {
+      if (etapa === "oficina") {
+        renderOficina();
+        var tentar = $("#tentar");
+        if (tentar) tentar.onclick = carregar;
+      } else renderOriginal();
+    };
+
+    // ---------- Botão "Carros de oficina" na tela inicial ----------
+    function inserirBotaoOficina() {
+      try {
+        var ref = document.getElementById("botaoHist");
+        if (!ref) return;
+        var b = document.getElementById("botaoOficina");
+        if (!b) {
+          b = document.createElement("button");
+          b.type = "button"; b.id = "botaoOficina"; b.className = "big of-btn";
+          b.onclick = function () { if (!toqueLivre()) return; etapa = "oficina"; render(); };
+          ref.insertAdjacentElement("afterend", b);
+        }
+        var n = temLista ? lista.filter(function (r) { return r.tipo === "of" && !r.concluidoTs; }).length : null;
+        var html = 'Carros de oficina<small>' + (n === null ? "…" : n + " em andamento") + '</small>';
+        if (b.innerHTML !== html) b.innerHTML = html;
+      } catch (e) {}
+    }
+    var vv = document.getElementById("v");
+    if (vv) new MutationObserver(inserirBotaoOficina).observe(vv, { childList: true, subtree: true });
+    inserirBotaoOficina();
+  } catch (err) { try { console.warn("Bloco oficina indisponível:", err); } catch (_) {} }
+})();
+</script>
 <!-- ============================================================
      BOTAO "DELL IA NO PAINEL" (v2) - cole este bloco ANTES da tag de fechamento do body.
      O final do arquivo do site deve ficar assim, nesta ordem:
