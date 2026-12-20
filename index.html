@@ -2134,6 +2134,124 @@
 })();
 </script>
 <!-- ============================================================
+     BLOCO "LIBERAR CADASTRO NO PAINEL" - para o CONTROLE DA LAVAGEM (arquivo 1)
+     Cole ESTE bloco depois do bloco da "Dell IA" e ANTES da tag de fechamento do body.
+     Ordem final do arquivo:
+        (script do site) -> bloco Oficina -> bloco Dell IA -> ESTE BLOCO -> fecha body -> fecha html
+     - Cria o botão "Liberar cadastro no painel" na tela inicial, abaixo de "Box e próximo a lavar".
+     - Você escolhe 1 ou mais pessoas. Quem estiver marcado passa a ver, no painel dos
+       colaboradores, o botão para cadastrar carros de Oficina e de Showroom.
+     - A lista fica guardada no banco em /planilha/cadastro. Desmarcar todos remove a liberação.
+     ============================================================ -->
+<style>
+  .big.cad-btn { background: #7c3aed; color: #fff; box-shadow: none; margin-top: 4px; }
+</style>
+<script>
+(function () {
+  try {
+    var CAMINHO = "planilha/cadastro";
+    var liberados = [];
+    var carregou = false;
+
+    function textoBotao() {
+      var sub;
+      if (!carregou) sub = "…";
+      else if (liberados.length) sub = liberados.length + (liberados.length === 1 ? " liberado: " : " liberados: ") + liberados.join(", ");
+      else sub = "Ninguém liberado · toque para escolher";
+      return 'Liberar cadastro no painel<small>' + esc(sub) + '</small>';
+    }
+
+    function pintar() {
+      var b = document.getElementById("botaoCadastro");
+      if (!b) return;
+      var html = textoBotao();
+      if (b.innerHTML !== html) b.innerHTML = html;
+    }
+
+    async function ler() {
+      try {
+        var r = await api("GET", CAMINHO);
+        liberados = (r && Array.isArray(r.nomes)) ? r.nomes.filter(function (n) { return EQUIPE[n]; }) : [];
+        carregou = true;
+        pintar();
+      } catch (e) {}
+    }
+
+    function abrirJanela() {
+      var marcados = liberados.slice();
+      var fundo = document.createElement("div");
+      fundo.className = "modal-fundo dlg-fundo";
+      fundo.innerHTML =
+        '<div class="modal-det dlg rolavel" role="dialog" aria-modal="true">' +
+          '<h3>Liberar cadastro no painel</h3>' +
+          '<p>Marque quem pode cadastrar carros de Oficina e de Showroom no painel dos colaboradores. Quem estiver marcado verá essas opções, com a chave do carro.</p>' +
+          '<div class="marcadores" id="cadLista">' +
+            NOMES.map(function (n) {
+              return '<label data-n="' + esc(n) + '" class="' + (marcados.indexOf(n) >= 0 ? "marcado" : "") + '"><span class="caixa"></span>' + esc(n) + '</label>';
+            }).join("") +
+          '</div>' +
+          '<div class="stack" style="margin-top:16px;">' +
+            '<button type="button" class="big op" id="cadSalvar">Salvar</button>' +
+            '<button type="button" class="big so" id="cadCancelar">Cancelar</button>' +
+          '</div>' +
+        '</div>';
+      var abriu = Date.now();
+      var fechar = function () { if (Date.now() - abriu < 350) return; fundo.remove(); };
+      fundo.onclick = function (e) { if (e.target === fundo) fechar(); };
+      fundo.querySelectorAll("[data-n]").forEach(function (l) {
+        l.onclick = function () {
+          var n = l.dataset.n;
+          var i = marcados.indexOf(n);
+          if (i >= 0) marcados.splice(i, 1); else marcados.push(n);
+          l.classList.toggle("marcado", i < 0);
+        };
+      });
+      fundo.querySelector("#cadCancelar").onclick = fechar;
+      fundo.querySelector("#cadSalvar").onclick = async function () {
+        if (Date.now() - abriu < 350) return;
+        var btn = fundo.querySelector("#cadSalvar");
+        btn.disabled = true;
+        try {
+          var lista = NOMES.filter(function (n) { return marcados.indexOf(n) >= 0; });
+          if (lista.length) await api("PUT", CAMINHO, { nomes: lista, ts: Date.now() });
+          else await api("DELETE", CAMINHO);
+          liberados = lista;
+          carregou = true;
+          pintar();
+          toast(lista.length ? "Cadastro liberado: " + lista.join(", ") : "Cadastro bloqueado para todos");
+          fundo.remove();
+        } catch (e) {
+          btn.disabled = false;
+          await avisar(e.message, "Não foi possível salvar");
+        }
+      };
+      document.body.appendChild(fundo);
+    }
+
+    function inserirBotao() {
+      try {
+        if (document.getElementById("botaoCadastro")) { pintar(); return; }
+        var ref = document.getElementById("botaoIA") || document.getElementById("botaoBox") || document.getElementById("botaoHist");
+        if (!ref) return;
+        var b = document.createElement("button");
+        b.type = "button";
+        b.id = "botaoCadastro";
+        b.className = "big cad-btn";
+        b.onclick = function () { if (toqueLivre()) abrirJanela(); };
+        ref.insertAdjacentElement("afterend", b);
+        pintar();
+      } catch (e) {}
+    }
+
+    var vv = document.getElementById("v");
+    if (vv) new MutationObserver(inserirBotao).observe(vv, { childList: true, subtree: true });
+    inserirBotao();
+    ler();
+    setInterval(ler, 20000);
+  } catch (err) { try { console.warn("Bloco liberar cadastro indisponível:", err); } catch (_) {} }
+})();
+</script>
+<!-- ============================================================
      BOTAO "DELL IA NO PAINEL" (v2) - cole este bloco ANTES da tag de fechamento do body.
      O final do arquivo do site deve ficar assim, nesta ordem:
          (fim do script do site)  ->  ESTE BLOCO  ->  fecha body  ->  fecha html
