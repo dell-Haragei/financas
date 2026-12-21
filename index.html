@@ -2251,6 +2251,309 @@
   } catch (err) { try { console.warn("Bloco liberar cadastro indisponível:", err); } catch (_) {} }
 })();
 </script>
+<!-- =========================================
+     SININHO DE LEADS (com apagar)
+     ========================================= -->
+<div id="sinoLeads" style="position:fixed; top:12px; right:12px; z-index:9999; font-family:'Segoe UI',system-ui,sans-serif;">
+  <button id="sinoBtn" aria-label="Leads de hoje"
+    style="position:relative; width:48px; height:48px; border-radius:50%; border:0;
+           background:#0b6e99; color:#fff; font-size:22px; cursor:pointer;
+           box-shadow:0 4px 14px rgba(0,0,0,.28); display:flex; align-items:center; justify-content:center;">
+    🔔
+    <span id="sinoBadge" style="position:absolute; top:-4px; right:-4px; min-width:20px; height:20px;
+      padding:0 5px; border-radius:99px; background:#e11d48; color:#fff; font-size:12px; font-weight:700;
+      display:none; align-items:center; justify-content:center; line-height:1;">0</span>
+  </button>
+</div>
+
+<div id="leadsModal"
+  style="position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,.55);
+         display:none; align-items:flex-start; justify-content:center; padding:16px; overflow-y:auto;">
+  <div style="width:min(100%,560px); background:#fff; border-radius:16px; overflow:hidden;
+              box-shadow:0 20px 60px rgba(0,0,0,.45); margin-top:40px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;
+                padding:14px 16px; border-bottom:1px solid #d3dee5; background:#f8fafc; flex-wrap:wrap;">
+      <div style="flex:1; min-width:160px;">
+        <h3 style="margin:0; font-size:18px; color:#12232e;">Leads de hoje</h3>
+        <small id="leadsResumo" style="color:#5d7280; font-size:13px;">carregando…</small>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button id="leadsLimpar" type="button" title="Apagar todos os leads de hoje"
+          style="border:1px solid #b3382c; background:#fff; color:#b3382c; font-size:12px; font-weight:700;
+                 padding:6px 10px; border-radius:8px; cursor:pointer; display:none;">🗑 Apagar todos</button>
+        <button id="leadsFechar" type="button" aria-label="Fechar"
+          style="border:0; background:none; font-size:26px; line-height:1; cursor:pointer; color:#5d7280; padding:4px 8px;">✕</button>
+      </div>
+    </div>
+    <div id="leadsLista" style="max-height:65vh; overflow-y:auto; padding:8px 14px 14px; font-size:14px; color:#12232e;"></div>
+  </div>
+</div>
+
+<style>
+  @keyframes sinoPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+</style>
+
+<script>
+(function () {
+  "use strict";
+
+  var LEADS_DB = "https://bloqueio-de-cassinos-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+  var btn     = document.getElementById("sinoBtn");
+  var badge   = document.getElementById("sinoBadge");
+  var modal   = document.getElementById("leadsModal");
+  var lista   = document.getElementById("leadsLista");
+  var resumo  = document.getElementById("leadsResumo");
+  var fechar  = document.getElementById("leadsFechar");
+  var limpar  = document.getElementById("leadsLimpar");
+
+  if (!btn || !modal) { console.error("[sino] elementos não encontrados"); return; }
+
+  var leadsMap = {};
+  var idsConhecidos = {};
+  var primeiraCarga = true;
+  var ultimoErro = "";
+  var carregando = false;
+  var apagando = false;
+
+  var FMT_DIA = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" });
+  var FMT_HORA = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit" });
+
+  function diaDe(ms) {
+    var p = {};
+    FMT_DIA.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + "-" + p.month + "-" + p.day;
+  }
+  function hoje() { return diaDe(Date.now()); }
+  function horaDe(ms) { return ms ? FMT_HORA.format(new Date(Number(ms))) : "—"; }
+  function esc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function abrirModal() {
+    modal.style.display = "flex";
+    badge.style.display = "none";
+    atualizar();
+    buscarLeads(true);
+  }
+  function fecharModal() {
+    modal.style.display = "none";
+  }
+
+  btn.addEventListener("click", abrirModal);
+  fechar.addEventListener("click", fecharModal);
+  modal.addEventListener("click", function (e) { if (e.target === modal) fecharModal(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") fecharModal(); });
+
+  var leadsDoDia = [];
+
+  function atualizar() {
+    var hj = hoje();
+    var todos = Object.keys(leadsMap).map(function (id) {
+      var l = leadsMap[id] || {};
+      l.id = id;
+      return l;
+    });
+    leadsDoDia = todos.filter(function (l) {
+      return l.timestamp && diaDe(Number(l.timestamp)) === hj;
+    }).sort(function (a, b) {
+      return Number(b.timestamp) - Number(a.timestamp);
+    });
+
+    if (leadsDoDia.length > 0) {
+      badge.style.display = "flex";
+      badge.textContent = leadsDoDia.length > 99 ? "99+" : String(leadsDoDia.length);
+    } else {
+      badge.style.display = "none";
+    }
+
+    if (limpar) {
+      limpar.style.display = (leadsDoDia.length > 0 && modal.style.display === "flex") ? "inline-block" : "none";
+    }
+
+    if (carregando && !Object.keys(leadsMap).length) {
+      resumo.textContent = "carregando…";
+    } else if (ultimoErro) {
+      resumo.textContent = "erro ao buscar leads";
+    } else {
+      resumo.textContent = leadsDoDia.length + (leadsDoDia.length === 1 ? " lead hoje" : " leads hoje");
+    }
+
+    desenharLista();
+  }
+
+  function desenharLista() {
+    if (carregando && !Object.keys(leadsMap).length) {
+      lista.innerHTML = '<div style="text-align:center;color:#5d7280;padding:24px 0;">Buscando leads…</div>';
+      return;
+    }
+
+    if (ultimoErro && !Object.keys(leadsMap).length) {
+      lista.innerHTML =
+        '<div style="text-align:center;color:#b3382c;padding:24px 0;">' +
+          'Não consegui buscar os leads.<br>' +
+          '<small style="color:#5d7280;word-break:break-all;">' + esc(ultimoErro) + '</small><br><br>' +
+          '<button type="button" id="leadsTentar" style="border:0;background:#0b6e99;color:#fff;padding:10px 18px;border-radius:8px;font-weight:700;cursor:pointer;">Tentar de novo</button>' +
+        '</div>';
+      var t = document.getElementById("leadsTentar");
+      if (t) t.onclick = function () { buscarLeads(true); };
+      return;
+    }
+
+    if (!leadsDoDia.length) {
+      lista.innerHTML = '<div style="text-align:center;color:#5d7280;padding:24px 0;">Nenhum lead hoje ainda.</div>';
+      return;
+    }
+
+    lista.innerHTML = leadsDoDia.map(function (l) {
+      var dev = l.dados_dispositivo || {};
+      var rede = l.dados_rede_e_local || {};
+      var nav  = l.dados_navegacao || {};
+      return '<div style="display:flex; gap:10px; align-items:flex-start; padding:10px 4px; border-bottom:1px solid #e8eef2;">' +
+        '<div style="flex:1; min-width:0;">' +
+          '<div style="font-weight:700;color:#0b6e99;">' + horaDe(l.timestamp) + ' · ' + esc(dev.plataforma || "?") + '</div>' +
+          '<div style="color:#5d7280;font-size:13px;line-height:1.35; word-break:break-word;">' +
+            '<b>Origem:</b> ' + esc(l.textoDigitado || "acesso-direto") + '<br>' +
+            '<b>Local:</b> ' + esc(rede.localizacao_estimada || "—") + '<br>' +
+            '<b>IP:</b> ' + esc(rede.ip_publico || "?") + ' · <b>Provedor:</b> ' + esc(rede.provedor_internet || "?") + '<br>' +
+            '<b>Destino:</b> ' + esc(nav.destino || "—") +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="lead-del" data-id="' + esc(l.id) + '" title="Apagar este lead" ' +
+          'style="flex:none; border:1px solid #b3382c; background:#fff; color:#b3382c; font-size:16px; font-weight:700; ' +
+                 'width:34px; height:34px; border-radius:8px; cursor:pointer; line-height:1;">🗑</button>' +
+      '</div>';
+    }).join("");
+
+    lista.querySelectorAll(".lead-del").forEach(function (b) {
+      b.addEventListener("click", function () { apagarLead(b.getAttribute("data-id")); });
+    });
+  }
+
+  function receberLeads(dados) {
+    leadsMap = dados || {};
+    var idsAtuais = Object.keys(leadsMap);
+    var novos = 0;
+    idsAtuais.forEach(function (id) {
+      if (!idsConhecidos[id]) {
+        idsConhecidos[id] = true;
+        if (!primeiraCarga) novos++;
+      }
+    });
+    primeiraCarga = false;
+    ultimoErro = "";
+    carregando = false;
+    atualizar();
+    if (novos > 0) notificar(novos);
+  }
+
+  function notificar(qtd) {
+    btn.style.animation = "none";
+    void btn.offsetWidth;
+    btn.style.animation = "sinoPulse .5s ease-in-out 3";
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(qtd === 1 ? "Novo lead!" : qtd + " novos leads!", {
+          body: "Clique no sininho para ver o histórico de hoje."
+        });
+      } catch (e) {}
+    }
+    if (navigator.vibrate) { try { navigator.vibrate(120); } catch (e) {} }
+  }
+
+  if ("Notification" in window && Notification.permission === "default") {
+    document.addEventListener("click", function pedir() {
+      if (Notification.permission === "default") Notification.requestPermission().catch(function () {});
+      document.removeEventListener("click", pedir);
+    }, { once: true });
+  }
+
+  // ---------- Apagar 1 lead ----------
+  function apagarLead(id) {
+    if (!id || apagando) return;
+    apagando = true;
+    fetch(LEADS_DB + "/leads/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        delete leadsMap[id];
+        delete idsConhecidos[id];
+        apagando = false;
+        atualizar();
+        buscarLeads(true);
+      })
+      .catch(function (e) {
+        apagando = false;
+        ultimoErro = "não consegui apagar: " + (e.message || "falha");
+        atualizar();
+      });
+  }
+
+  // ---------- Apagar todos os leads de hoje ----------
+  if (limpar) {
+    limpar.addEventListener("click", function () {
+      if (apagando || !leadsDoDia.length) return;
+      var ids = leadsDoDia.map(function (l) { return l.id; });
+      apagando = true;
+      limpar.disabled = true;
+      limpar.textContent = "Apagando…";
+      Promise.all(ids.map(function (id) {
+        return fetch(LEADS_DB + "/leads/" + encodeURIComponent(id) + ".json", { method: "DELETE" })
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); })
+          .then(function () {
+            delete leadsMap[id];
+            delete idsConhecidos[id];
+          });
+      }))
+        .then(function () {
+          apagando = false;
+          limpar.disabled = false;
+          limpar.textContent = "🗑 Apagar todos";
+          atualizar();
+          buscarLeads(true);
+        })
+        .catch(function (e) {
+          apagando = false;
+          limpar.disabled = false;
+          limpar.textContent = "🗑 Apagar todos";
+          ultimoErro = "não consegui apagar: " + (e.message || "falha");
+          atualizar();
+        });
+    });
+  }
+
+  function buscarLeads(forcar) {
+    if (carregando && !forcar) return;
+    carregando = true;
+    if (modal.style.display === "flex") atualizar();
+
+    var controlador = ("AbortController" in window) ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controlador) controlador.abort(); }, 8000);
+
+    fetch(LEADS_DB + "/leads.json", {
+      cache: "no-store",
+      signal: controlador ? controlador.signal : undefined
+    })
+      .then(function (r) {
+        clearTimeout(timer);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (d) { receberLeads(d); })
+      .catch(function (e) {
+        clearTimeout(timer);
+        carregando = false;
+        ultimoErro = (e && e.name === "AbortError") ? "tempo esgotado (8s)" : (e && e.message ? e.message : "falha de rede");
+        console.warn("[sino] erro ao buscar leads:", ultimoErro);
+        atualizar();
+      });
+  }
+
+  buscarLeads(true);
+  setInterval(function () { buscarLeads(false); }, 5000);
+})();
+</script>
 <!-- ============================================================
      BOTAO "DELL IA NO PAINEL" (v2) - cole este bloco ANTES da tag de fechamento do body.
      O final do arquivo do site deve ficar assim, nesta ordem:
