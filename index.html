@@ -313,6 +313,24 @@
   .foto-item button { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 16px; cursor: pointer; }
   .chave-lista .big { min-height: 56px; font-size: 19px; }
   .chave-lista .big.sel { box-shadow: inset 0 0 0 3px var(--brand); }
+
+
+  /* ===== Planilha igual à folha ===== */
+  table.planilha th { background: #4f81bd; color: #000; border-color: #000; }
+  table.planilha td { border-color: #000; color: #000; text-align: center; }
+  table.planilha tr td.col-data { background: #fff !important; color: #000 !important; text-align: center; vertical-align: middle; padding: 8px; }
+  table.planilha tr td.cli-vermelho { background: #da5a5a !important; color: #000 !important; }
+  table.planilha tr td.cli-verde { background: #b7e1cd !important; color: #000 !important; }
+  table.planilha tr td.ch-vermelho { color: #d9534f !important; }
+  table.planilha tr td.ch-verde { color: #3fbf55 !important; }
+  table.planilha td.riscado { text-decoration: line-through; }
+  table.planilha.folha { min-width: 850px; }
+  table.planilha.folha .col-num, table.planilha.folha .col-status, table.planilha.folha .col-acoes { display: none; }
+  table.planilha.folha tr:not(.editando) td:not([class*="cli-"]) { background: #fff !important; }
+  table.planilha.folha tr:not(.editando) td:not([class*="ch-"]) { color: #000 !important; }
+  table.planilha.folha tr.editando .col-acoes { display: table-cell; }
+  .importador-caixa textarea { height: 150px; border: 2px dashed var(--brand); background: var(--card); color: var(--ink); border-radius: 12px; }
+  .pl-pedido { border: 0; border-radius: 10px; padding: 10px 16px; margin-bottom: 10px; font: inherit; font-size: 14px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #8b5cf6, #2563eb); cursor: pointer; }
 </style>
 </head>
 <body>
@@ -337,13 +355,15 @@
       </div>
       <div class="planilha-btns">
         <button type="button" onclick="toggleImportador()">📋 Colar Dados</button>
+        <button type="button" class="sec" onclick="modoFolha(this)">🖼 Ver igual à imagem</button>
         <button type="button" class="sec" onclick="adicionarLinha()">＋ Nova linha</button>
         <button type="button" class="perigo" id="btnLimpar" onclick="limparPlanilha()">🗑 Limpar tudo</button>
       </div>
     </div>
 
     <div class="importador-caixa" id="importadorCaixa">
-      <p style="margin-top:0; font-size:13px; color:var(--mut);">Cole o JSON gerado pela IA (ChatGPT, Gemini, etc).</p>
+      <p style="margin-top:0; font-size:13px; color:var(--mut);"><b>1.</b> Copie o pedido e envie na IA com a foto da planilha. <b>2.</b> Cole a resposta aqui. Também aceita linhas copiadas de uma tabela (sem cores).</p>
+      <button type="button" class="pl-pedido" onclick="copiarPedido()">✨ Copiar pedido para a IA</button>
       <div class="modo-import" id="modoImport">
         <button type="button" class="modo on" data-modo="substituir">Substituir tudo</button>
         <button type="button" class="modo" data-modo="adicionar">Adicionar ao final</button>
@@ -360,16 +380,17 @@
       <table class="planilha" id="tabelaPlanilha" style="display:none;">
         <thead>
           <tr>
-            <th>#</th>
+            <th class="col-num">#</th>
             <th class="col-data">DATA</th>
             <th>HORÁRIOS</th>
             <th>CLIENTE</th>
             <th>ORIGEM</th>
+            <th></th>
             <th>MODELO</th>
             <th>COR</th>
             <th>CHASSI</th>
-            <th>STATUS</th>
-            <th>AÇÕES</th>
+            <th class="col-status">STATUS</th>
+            <th class="col-acoes">AÇÕES</th>
           </tr>
         </thead>
         <tbody id="corpoPlanilha"></tbody>
@@ -388,7 +409,7 @@
   let editandoIdx = null;      // linha em edição (null = nenhuma)
   let linhaNova = false;       // a linha em edição ainda não foi salva
   let modoImport = "substituir";
-  const CAMPOS = ["data", "horario", "cliente", "origem", "modelo", "cor", "chassi"];
+  const CAMPOS = ["data", "horario", "cliente", "origem", "vendedor", "modelo", "cor", "chassi"];
 
   function abrirPlanilha() {
     document.getElementById('modalPlanilha').hidden = false;
@@ -431,20 +452,69 @@
 
   function copiaDaLista() { return dadosTabela.map((l) => ({ ...l })); }
 
+  const textoData = (l) => String((l && l.data) || "").replace(/\s+/g, " ").trim();
+  const nomeCor = (v) => { const t = String(v || "").toLowerCase(); return t.includes("verm") ? "vermelho" : t.includes("verd") ? "verde" : ""; };
+  const corCliente = (l) => l.corCliente !== undefined ? nomeCor(l.corCliente) : (l.fundoVermelho ? "vermelho" : "");
+
+  // aceita também os nomes de campo que a IA costuma devolver
+  function normalizarLinha(l) {
+    const n = { ...l };
+    const troca = { vendedor: "sem_titulo", corCliente: "cor_fundo_cliente", corChassi: "cor_texto_chassi", riscado: "chassi_riscado" };
+    for (const [novo, antigo] of Object.entries(troca)) {
+      if (n[antigo] !== undefined) { if (n[novo] === undefined) n[novo] = n[antigo]; delete n[antigo]; }
+    }
+    n.corCliente = corCliente(n);
+    n.fundoVermelho = n.corCliente === "vermelho";
+    if (n.chassi !== undefined) n.chassi = String(n.chassi).toUpperCase().trim();
+    return n;
+  }
+
+  // linhas separadas por TAB (copiadas de uma planilha ou do site)
+  function lerTabela(texto) {
+    let ultimaData = "";
+    return texto.split(/\r?\n/).map((linha) => linha.split("\t").map((c) => c.trim()))
+      .filter((c) => c.length >= 7 && /^(\d{1,2}[:h]\d{2}|ADIANTADO|EXTRA)?$/i.test(c[1]) && c.some((x) => /\d{4}/.test(x)))
+      .map((c) => {
+        ultimaData = c[0] || ultimaData;
+        const temVendedor = /^[A-Z0-9]{5,}$/i.test(c[7] || "") && /\d{4}/.test(c[7]);
+        const [horario, cliente, origem] = c.slice(1, 4);
+        const [modelo, cor, chassi] = c.slice(temVendedor ? 5 : 4, temVendedor ? 8 : 7);
+        const l = { data: ultimaData, horario, cliente, origem, vendedor: temVendedor ? c[4] : "", modelo, cor, chassi };
+        if (c.some((x) => /^SUBSTITU/i.test(x))) l.status = "substituido";
+        return l;
+      });
+  }
+
+  const PEDIDO_IA = `Extraia a tabela desta imagem em JSON (uma lista, uma linha por objeto, na mesma ordem).
+Campos: data, horario, cliente, origem, vendedor (coluna sem título), modelo, cor, chassi, corCliente ("vermelho", "verde" ou ""), corChassi ("vermelho", "verde" ou ""), riscado (true ou false).
+Repita a data em todas as linhas do mesmo dia. Copie os textos exatamente como estão, sem corrigir nem completar.
+Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, escreva "ILEGÍVEL". Responda só com o JSON.`;
+
+  async function copiarPedido() {
+    try { await navigator.clipboard.writeText(PEDIDO_IA); toast("Pedido copiado. Cole na IA junto com a imagem."); }
+    catch (e) { await avisar(PEDIDO_IA, "Copie este pedido"); }
+  }
+
+  function modoFolha(botao) {
+    const ligado = document.getElementById('tabelaPlanilha').classList.toggle('folha');
+    botao.textContent = ligado ? "☰ Voltar ao controle" : "🖼 Ver igual à imagem";
+  }
+
   // Lê o JSON colado, desenha a tabela e GRAVA no banco de dados (/planilha)
   async function processarJson() {
-    const texto = document.getElementById('inputJson').value.trim();
+    const bruto = document.getElementById('inputJson').value;
+    const texto = bruto.trim();
     if (!texto) return;
 
     let listaNova;
     try {
       const textoLimpo = texto.replace(/```json/g, '').replace(/```/g, '').trim();
-      listaNova = JSON.parse(textoLimpo);
+      listaNova = /^[\[{]/.test(textoLimpo) ? JSON.parse(textoLimpo) : lerTabela(bruto);
       if (!Array.isArray(listaNova)) throw new Error("Precisa ser uma lista.");
-      listaNova = listaNova.filter((l) => l && typeof l === "object");
+      listaNova = listaNova.filter((l) => l && typeof l === "object").map(normalizarLinha);
       if (!listaNova.length) throw new Error("Lista vazia.");
     } catch (e) {
-      await avisar("Verifique se copiou o JSON inteiro.", "Não consegui ler o texto");
+      await avisar("Verifique se copiou o JSON ou as linhas inteiras.", "Não consegui ler o texto");
       return;
     }
 
@@ -464,7 +534,7 @@
   // Nova linha em branco, já em modo de edição
   function adicionarLinha() {
     if (editandoIdx !== null) { toast("Salve ou cancele a edição atual"); return; }
-    dadosTabela.push({ data: "", horario: "", cliente: "", origem: "", modelo: "", cor: "", chassi: "", fundoVermelho: false });
+    dadosTabela.push({ data: "", horario: "", cliente: "", origem: "", vendedor: "", modelo: "", cor: "", chassi: "", fundoVermelho: false });
     editandoIdx = dadosTabela.length - 1;
     linhaNova = true;
     desenharTabela();
@@ -479,6 +549,18 @@
     editandoIdx = null; linhaNova = false;
     toast("Planilha apagada");
     atualizarTelas();
+  }
+
+  const seletorCor = (campo, atual) => `<select data-campo="${campo}">${[["", "sem cor"], ["vermelho", "vermelho"], ["verde", "verde"]]
+    .map(([v, t]) => `<option value="${v}" ${v === atual ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+
+  // quantas linhas seguidas têm o mesmo dia (0 = já coberta pela célula de cima)
+  function linhasDoDia(i) {
+    const junta = (a, b) => a !== editandoIdx && b !== editandoIdx && textoData(dadosTabela[a]) === textoData(dadosTabela[b]);
+    if (i > 0 && junta(i - 1, i)) return 0;
+    let n = 1;
+    while (i + n < dadosTabela.length && junta(i, i + n)) n++;
+    return n;
   }
 
   function desenharTabela() {
@@ -503,23 +585,27 @@
         tr.innerHTML = `
           <td class="col-num">${i + 1}</td>
           ${celulas}
-          <td><label class="cel-red"><input type="checkbox" class="cel-chk" data-campo="fundoVermelho" ${linha.fundoVermelho ? "checked" : ""}> Fundo vermelho</label></td>
+          <td>
+            <label class="cel-red">Cliente ${seletorCor("corCliente", corCliente(linha))}</label>
+            <label class="cel-red">Chassi ${seletorCor("corChassi", nomeCor(linha.corChassi))}</label>
+            <label class="cel-red"><input type="checkbox" class="cel-chk" data-campo="riscado" ${linha.riscado ? "checked" : ""}> Riscado</label>
+          </td>
           <td class="col-acoes">
             <button type="button" class="pl-acao ok" data-acao="salvar">✔ Salvar</button>
             <button type="button" class="pl-acao" data-acao="cancelar">✕ Cancelar</button>
           </td>`;
       } else {
-        const classeVermelha = linha.fundoVermelho ? "bg-vermelho" : "";
-        const dataFormatada = String(linha.data || "").replace(/[\r\n]+/g, ' ').trim();
+        const corCli = corCliente(linha), corCh = nomeCor(linha.corChassi), dias = linhasDoDia(i);
         tr.innerHTML = `
           <td class="col-num">${i + 1}</td>
-          <td class="col-data ${classeVermelha}">${esc(dataFormatada)}</td>
+          ${dias ? `<td class="col-data" rowspan="${dias}">${esc(textoData(linha))}</td>` : ""}
           <td>${esc(linha.horario || '')}</td>
-          <td class="${classeVermelha}">${esc(linha.cliente || '')}</td>
+          <td class="${corCli ? "cli-" + corCli : ""}">${esc(linha.cliente || '')}</td>
           <td>${esc(linha.origem || '')}</td>
+          <td>${esc(linha.vendedor || '')}</td>
           <td>${esc(linha.modelo || '')}</td>
           <td>${esc(linha.cor || '')}</td>
-          <td class="col-chassi">${esc(chassiLimpo)}</td>
+          <td class="col-chassi ${corCh ? "ch-" + corCh : ""} ${linha.riscado ? "riscado" : ""}">${esc(chassiLimpo)}</td>
           <td class="col-status"><button type="button" class="status-btn" data-i="${i}" title="Clique para alternar o status">PENDENTE</button></td>
           <td class="col-acoes">
             <button type="button" class="pl-acao ed" data-acao="editar" data-i="${i}">✎ Editar</button>
@@ -901,6 +987,7 @@
         l[inp.dataset.campo] = inp.type === "checkbox" ? inp.checked : inp.value.trim();
       });
       l.chassi = String(l.chassi || "").toUpperCase();
+      l.fundoVermelho = l.corCliente === "vermelho";
       if (CAMPOS.every((c) => !l[c])) { toast("Preencha pelo menos um campo"); return; }
       nova[i] = l;
       if (!(await persistir(nova))) return;
