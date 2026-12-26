@@ -331,6 +331,67 @@
   table.planilha.folha tr.editando .col-acoes { display: table-cell; }
   .importador-caixa textarea { height: 150px; border: 2px dashed var(--brand); background: var(--card); color: var(--ink); border-radius: 12px; }
   .pl-pedido { border: 0; border-radius: 10px; padding: 10px 16px; margin-bottom: 10px; font: inherit; font-size: 14px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #8b5cf6, #2563eb); cursor: pointer; }
+  .importador-caixa textarea { height: 150px; border: 2px dashed var(--brand); background: var(--card); color: var(--ink); border-radius: 12px; }
+
+  /* ===== Visual novo da tela da planilha ===== */
+  .planilha-modal { padding: 16px; }
+  .planilha-modal .pl-topo { width: 100%; max-width: 1400px; margin-bottom: 10px; }
+  .planilha-modal .pl-topo .back { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; margin: 0; width: auto; font-weight: 700; }
+  .planilha-container { max-width: 1400px; border-radius: 20px; flex: none; }
+  .planilha-header h2 { font-size: 26px; }
+  #plResumo { display: inline-block; margin-top: 4px; padding: 4px 12px; border-radius: 999px; background: var(--soft); color: var(--mut); font-size: 13px; font-weight: 700; }
+  .planilha-btns button, .pl-pedido, .pl-import-btns button { min-height: 44px; border-radius: 14px; font-size: 14px; font-weight: 700; margin: 0; }
+  .planilha-btns button { padding: 10px 16px; background: linear-gradient(135deg, #2563eb, #0ea5e9); box-shadow: 0 4px 12px #2563eb40; }
+  .planilha-btns button.sec { background: var(--soft); color: var(--ink); border: 0; box-shadow: none; padding: 10px 16px; }
+  .planilha-btns button.perigo { background: #ef44441a; color: #dc2626; border: 0; box-shadow: none; }
+  .planilha-btns button:active, .pl-acao:active { transform: scale(.96); }
+  .importador-caixa textarea { font-size: 16px; }
+  table.planilha { min-width: 0; }
+  table.planilha th { padding: 8px 4px; font-size: 12px; }
+  table.planilha td { padding: 8px 5px; font-size: 13px; white-space: normal; }
+  table.planilha td.col-data { width: auto; }
+  table.planilha .status-btn { border-radius: 999px; min-height: 0; padding: 6px 12px; font-size: 12px; }
+  .pl-acao { border: 0; border-radius: 999px; padding: 7px 12px; background: #e2e8f0; }
+  .pl-acao.ed { background: #dbeafe; color: #1d4ed8; }
+  .pl-acao.del { background: #fee2e2; color: #b91c1c; }
+  table.planilha:not(.folha) tr.concluido td:not(.col-data) { background: #99f6e4 !important; color: #134e4a !important; }
+  table.planilha.folha { min-width: 0; width: max-content; margin: 0 auto; }
+  table.planilha.folha td, table.planilha.folha th { white-space: nowrap; }
+
+  table.planilha .status-btn { white-space: nowrap; }
+  table.planilha tr.naosaiu .status-btn { border-color: #c2410c; background: #c2410c; color: #fff; }
+
+  /* celular: cada carro vira um cartão, sem rolar para os lados */
+  @media (max-width: 760px) {
+    table.planilha:not(.folha) tr:not(.editando) td.col-data { order: -3; }
+    table.planilha:not(.folha) tr:not(.editando) td.c-hora { order: -2; align-self: center; }
+    table.planilha:not(.folha) tr:not(.editando) td.col-status { order: -1; align-self: center; }
+    table.planilha:not(.folha) tr.concluido { background: #99f6e4; }
+    .planilha-modal { padding: 10px 8px 24px; }
+    .planilha-header { padding: 14px 12px; }
+    .planilha-header > div { width: 100%; }
+    .planilha-btns { display: grid; grid-template-columns: 1fr 1fr; }
+    .planilha-btns button { min-height: 48px; }
+    .tabela-wrapper { max-height: none; overflow: visible; }
+    table.planilha.folha { display: table; }
+    table.planilha:not(.folha) { display: block; width: 100%; }
+    table.planilha:not(.folha) thead { display: none; }
+    table.planilha:not(.folha) tbody { display: block; padding: 8px; }
+    table.planilha:not(.folha) tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 10px; border: 1px solid #94a3b8; border-radius: 16px; overflow: hidden; background: #fff; }
+    table.planilha:not(.folha) td { display: block; grid-column: span 2; border: 0; min-width: 0; width: auto; overflow-wrap: anywhere; }
+    table.planilha:not(.folha) td.col-num { display: none; }
+    table.planilha:not(.folha) td.col-data { grid-column: 1 / -1; background: #4f81bd !important; color: #000 !important; font-size: 15px; }
+    table.planilha:not(.folha) td.c-hora { grid-column: span 3; font-size: 20px; text-align: left; padding-left: 12px; }
+    table.planilha:not(.folha) td.col-status { grid-column: span 3; grid-row: auto; text-align: right; padding-right: 10px; }
+    table.planilha:not(.folha) td.c-cli { grid-column: 1 / -1; font-size: 16px; }
+    table.planilha:not(.folha) td.c-orig, table.planilha:not(.folha) td.c-vend { grid-column: span 3; font-size: 12px; }
+    table.planilha:not(.folha) td.col-acoes { grid-column: 1 / -1; display: flex; gap: 8px; padding: 8px; }
+    table.planilha:not(.folha) td.col-acoes .pl-acao { flex: 1; min-height: 40px; margin: 0; }
+    table.planilha:not(.folha) td.c-edit { grid-column: span 3; text-align: left; }
+    table.planilha:not(.folha) td.c-edit::before { content: attr(data-l); display: block; font-size: 11px; color: #64748b; margin-bottom: 2px; }
+    table.planilha:not(.folha) td.c-cores { grid-column: 1 / -1; }
+    table.planilha:not(.folha) input.cel-in { min-width: 0; font-size: 16px; }
+  }
 </style>
 </head>
 <body>
@@ -498,6 +559,7 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
   function modoFolha(botao) {
     const ligado = document.getElementById('tabelaPlanilha').classList.toggle('folha');
     botao.textContent = ligado ? "☰ Voltar ao controle" : "🖼 Ver igual à imagem";
+    ajustarFolha();
   }
 
   // Lê o JSON colado, desenha a tabela e GRAVA no banco de dados (/planilha)
@@ -581,11 +643,11 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
 
       if (i === editandoIdx) {
         tr.className = "editando";
-        const celulas = CAMPOS.map((c) => `<td><input class="cel-in" data-campo="${c}" value="${esc(linha[c] || "")}" autocomplete="off" spellcheck="false"></td>`).join("");
+        const celulas = CAMPOS.map((c) => `<td class="c-edit" data-l="${c}"><input class="cel-in" data-campo="${c}" value="${esc(linha[c] || "")}" autocomplete="off" spellcheck="false"></td>`).join("");
         tr.innerHTML = `
           <td class="col-num">${i + 1}</td>
           ${celulas}
-          <td>
+          <td class="c-edit c-cores" data-l="cores">
             <label class="cel-red">Cliente ${seletorCor("corCliente", corCliente(linha))}</label>
             <label class="cel-red">Chassi ${seletorCor("corChassi", nomeCor(linha.corChassi))}</label>
             <label class="cel-red"><input type="checkbox" class="cel-chk" data-campo="riscado" ${linha.riscado ? "checked" : ""}> Riscado</label>
@@ -599,12 +661,12 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
         tr.innerHTML = `
           <td class="col-num">${i + 1}</td>
           ${dias ? `<td class="col-data" rowspan="${dias}">${esc(textoData(linha))}</td>` : ""}
-          <td>${esc(linha.horario || '')}</td>
-          <td class="${corCli ? "cli-" + corCli : ""}">${esc(linha.cliente || '')}</td>
-          <td>${esc(linha.origem || '')}</td>
-          <td>${esc(linha.vendedor || '')}</td>
-          <td>${esc(linha.modelo || '')}</td>
-          <td>${esc(linha.cor || '')}</td>
+          <td class="c-hora">${esc(linha.horario || '')}</td>
+          <td class="c-cli ${corCli ? "cli-" + corCli : ""}">${esc(linha.cliente || '')}</td>
+          <td class="c-orig">${esc(linha.origem || '')}</td>
+          <td class="c-vend">${esc(linha.vendedor || '')}</td>
+          <td class="c-mod">${esc(linha.modelo || '')}</td>
+          <td class="c-cor">${esc(linha.cor || '')}</td>
           <td class="col-chassi ${corCh ? "ch-" + corCh : ""} ${linha.riscado ? "riscado" : ""}">${esc(chassiLimpo)}</td>
           <td class="col-status"><button type="button" class="status-btn" data-i="${i}" title="Clique para alternar o status">PENDENTE</button></td>
           <td class="col-acoes">
@@ -616,7 +678,17 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
     });
 
     sincronizarPlanilhaComBanco();
+    ajustarFolha();
   }
+
+  // na visão "igual à imagem", a folha encolhe até caber inteira na tela
+  function ajustarFolha() {
+    const t = document.getElementById('tabelaPlanilha'), w = document.getElementById('tabelaWrapper');
+    t.style.zoom = 1;
+    if (!t.classList.contains('folha') || !w.clientWidth) return;
+    for (let i = 0; i < 4 && w.scrollWidth > w.clientWidth; i++) t.style.zoom = (t.style.zoom || 1) * w.clientWidth / w.scrollWidth * 0.995;
+  }
+  addEventListener('resize', ajustarFolha);
 
   document.getElementById('modoImport').addEventListener('click', (e) => {
     const b = e.target.closest('.modo');
@@ -867,6 +939,7 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
         proximoManual = (p && p.proximo && p.proximo.nome) ? p.proximo : null;
         boxInfo.box1 = (p && p.box1 && p.box1.nome) ? p.box1 : null;
         boxInfo.box2 = (p && p.box2 && p.box2.nome) ? p.box2 : null;
+        naoSaiu = (p && p.naoSaiu && p.naoSaiu[diaOperacional()]) || {};
         if (editandoIdx === null) {
           // só vale a planilha colocada hoje; a de dias anteriores fica de fora até colocarem uma nova
           dadosTabela = (p && p.dia === diaOperacional() && Array.isArray(p.dados)) ? p.dados : [];
@@ -901,8 +974,11 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
 
   // Status de cada linha: se foi marcado manualmente (linha.status), vale a marcação;
   // senão, o chassi decide sozinho (bateu com uma lavagem = Lavado, não bateu = Pendente).
-  const ORDEM_STATUS = ["pendente", "lavado", "substituido"];
-  const ROTULO_STATUS = { pendente: "Pendente", lavado: "✔ Lavado", substituido: "Substituído" };
+  const ORDEM_STATUS = ["pendente", "lavado", "substituido", "naosaiu"];
+  const ROTULO_STATUS = { pendente: "Pendente", lavado: "✔ Lavado", substituido: "Substituído", naosaiu: "Não saiu" };
+  // "não saiu" fica em planilha/naoSaiu/DIA/CHASSI, o mesmo lugar que o site Novos usa
+  let naoSaiu = {};
+  const chaveCarro = (ch) => String(ch || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
   const apenasDigitos = (t) => String(t || "").replace(/\D/g, "");
   function bateDig(a, b) {
@@ -916,25 +992,28 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
   }
   function statusEfetivo(linha, chassi) {
     const m = linha && linha.status;
+    if (m === "lavado" || m === "substituido") return m;
+    if (naoSaiu[chaveCarro(chassi)]) return "naosaiu";
     return ORDEM_STATUS.includes(m) ? m : statusAuto(chassi);
   }
 
   function sincronizarPlanilhaComBanco() {
     if (dadosTabela.length === 0) return;
-    let nL = 0, nS = 0, nP = 0;
+    let nL = 0, nS = 0, nP = 0, nN = 0;
     document.querySelectorAll('#corpoPlanilha tr').forEach((tr) => {
       const linha = dadosTabela[Number(tr.dataset.i)];
       const st = statusEfetivo(linha, tr.dataset.chassi);
-      if (st === "lavado") nL++; else if (st === "substituido") nS++; else nP++;
+      if (st === "lavado") nL++; else if (st === "substituido") nS++; else if (st === "naosaiu") nN++; else nP++;
       tr.classList.toggle('concluido', st === "lavado");
       tr.classList.toggle('substituido', st === "substituido");
+      tr.classList.toggle('naosaiu', st === "naosaiu");
       const btn = tr.querySelector('.status-btn');
       if (btn) btn.textContent = ROTULO_STATUS[st] + (ORDEM_STATUS.includes(linha && linha.status) ? " ✎" : "");
     });
     const n = dadosTabela.length;
     document.getElementById('plResumo').textContent =
       n + (n === 1 ? " linha" : " linhas") + " · " + nL + (nL === 1 ? " lavado" : " lavados") +
-      " · " + nS + (nS === 1 ? " substituído" : " substituídos") + " · " + nP + (nP === 1 ? " pendente" : " pendentes");
+      " · " + nS + (nS === 1 ? " substituído" : " substituídos") + " · " + nP + (nP === 1 ? " pendente" : " pendentes") + (nN ? " · " + nN + (nN === 1 ? " não saiu" : " não saíram") : "");
   }
 
   // Cliques na tabela: alternar status, editar, excluir, salvar e cancelar
@@ -950,9 +1029,18 @@ Chassi sempre como texto, mantendo o zero à esquerda. Se não conseguir ler, es
       if (!linha) return;
       const atual = statusEfetivo(linha, String(linha.chassi || ""));
       const proximo = ORDEM_STATUS[(ORDEM_STATUS.indexOf(atual) + 1) % ORDEM_STATUS.length];
-      if (proximo === statusAuto(String(linha.chassi || ""))) delete linha.status; else linha.status = proximo;
+      const k = chaveCarro(linha.chassi), marcado = !!naoSaiu[k];
+      if (proximo === "naosaiu" && !k) { toast("Preencha o chassi primeiro"); return; }
+      if (proximo === "naosaiu") { naoSaiu[k] = true; delete linha.status; }
+      else {
+        delete naoSaiu[k];
+        if (proximo === statusAuto(String(linha.chassi || ""))) delete linha.status; else linha.status = proximo;
+      }
       sincronizarPlanilhaComBanco();
       try {
+        const caminho = "planilha/naoSaiu/" + diaOperacional() + "/" + k;
+        if (proximo === "naosaiu") await api("PUT", caminho, true);
+        else if (marcado) await api("DELETE", caminho);
         await api("PUT", "planilha/dados/" + i, linha);
         try { await api("PUT", "planilhas/" + diaOperacional() + "/dados/" + i, linha); } catch (e) {}   // histórico
       }
